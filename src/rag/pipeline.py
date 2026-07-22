@@ -1,0 +1,45 @@
+"""
+Pipeline RAG: recupera contexto, construye el prompt y genera la respuesta.
+"""
+
+from src.rag.retriever import Retriever
+from src.rag.prompt_builder import PromptBuilder
+from src.llm.factory import crear_llm
+
+
+class RAGPipeline:
+    def __init__(self):
+        self.retriever = Retriever()
+        self.llm = crear_llm()
+
+    def responder(self, pregunta: str, historial: list[dict] = None) -> dict:
+        historial = historial or []
+
+        # 1. Recuperar fragmentos relevantes
+        fragmentos = self.retriever.buscar(pregunta)
+
+        # 2. Construir el prompt con el contexto (Builder)
+        system_prompt = (
+            PromptBuilder()
+            .con_fragmentos(fragmentos)
+            .construir_system_prompt()
+        )
+
+        # 3. Armar los mensajes: historial + pregunta actual
+        mensajes = historial + [{"role": "user", "content": pregunta}]
+
+        # 4. Generar respuesta con el LLM
+        respuesta = self.llm.generar(system_prompt, mensajes)
+
+        return {
+            "respuesta": respuesta,
+            "fuentes": list({f["fuente"] for f in fragmentos}),
+        }
+
+
+if __name__ == "__main__":
+    rag = RAGPipeline()
+    resultado = rag.responder("¿Qué beneficios tiene la cuenta de nómina?")
+    print("RESPUESTA:")
+    print(resultado["respuesta"])
+    print("\nFUENTES:", resultado["fuentes"])

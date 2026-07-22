@@ -19,3 +19,5 @@ class Config:
 
     N_RESULTADOS = int(os.getenv("N_RESULTADOS", "5"))
     HISTORIAL_N_MENSAJES = int(os.getenv("HISTORIAL_N_MENSAJES", "6"))
+    RERANKER_MODEL = os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
+    N_CANDIDATOS = int(os.getenv("N_CANDIDATOS", "25"))

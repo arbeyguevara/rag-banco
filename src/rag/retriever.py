@@ -2,6 +2,7 @@
 Recupera los fragmentos más relevantes del índice para una pregunta.
 Usa un reranker (cross-encoder) para refinar los resultados de ChromaDB:
 recupera muchos candidatos y los reordena por relevancia real.
+Cada resultado incluye la URL real de la página fuente.
 """
 
 import chromadb
@@ -25,9 +26,14 @@ class Retriever:
         emb = self.model.encode([pregunta]).tolist()
         res = self.collection.query(query_embeddings=emb, n_results=n_candidatos)
 
+        # Ahora extraemos también la URL de los metadatos
         candidatos = []
         for doc, meta in zip(res["documents"][0], res["metadatas"][0]):
-            candidatos.append({"texto": doc, "fuente": meta["fuente"]})
+            candidatos.append({
+                "texto": doc,
+                "fuente": meta["fuente"],
+                "url": meta.get("url", ""),
+            })
 
         # 2. Reranking: el cross-encoder puntúa cada par (pregunta, fragmento)
         pares = [[pregunta, c["texto"]] for c in candidatos]

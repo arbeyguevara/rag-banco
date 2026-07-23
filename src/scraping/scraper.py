@@ -1,11 +1,12 @@
 """
 Crawler para el sitio de BBVA Colombia.
 Parte de unas URLs raíz, descubre enlaces internos y los recorre en cascada,
-guardando HTML crudo y texto limpio. Mapea el sitio automáticamente.
+guardando HTML crudo, texto limpio y un mapa filename -> URL real.
 """
 
 import os
 import time
+import json
 from collections import deque
 from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
@@ -16,13 +17,10 @@ HEADERS = {
                   "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
 }
 
-# Puntos de entrada del crawler
 SEED_URLS = [
-    # Raíces principales
     "https://www.bbva.com.co/personas.html",
     "https://www.bbva.com.co/empresas.html",
     "https://www.bbva.com.co/personas/sitemap.html",
-    # Hubs de cada categoría de personas (por si algún enlace no se sigue)
     "https://www.bbva.com.co/personas/productos/cuentas.html",
     "https://www.bbva.com.co/personas/productos/tarjetas.html",
     "https://www.bbva.com.co/personas/productos/prestamos.html",
@@ -30,11 +28,9 @@ SEED_URLS = [
     "https://www.bbva.com.co/personas/productos/seguros.html",
     "https://www.bbva.com.co/personas/servicios-digitales.html",
     "https://www.bbva.com.co/personas/atencion-al-cliente.html",
-    # Secciones informativas que suelen colgar aparte
     "https://www.bbva.com.co/personas/informacion-de-interes/tramites-certificados-y-consultas.html",
     "https://www.bbva.com.co/personas/informacion-practica.html",
     "https://www.bbva.com.co/personas/blog.html",
-    # Hubs de empresas
     "https://www.bbva.com.co/empresas/productos/cuentas.html",
     "https://www.bbva.com.co/empresas/productos/tarjetas.html",
     "https://www.bbva.com.co/empresas/productos/prestamos.html",
@@ -42,14 +38,13 @@ SEED_URLS = [
     "https://www.bbva.com.co/empresas/servicios-digitales.html",
 ]
 
-# Solo seguimos enlaces dentro de este dominio
 DOMINIO = "www.bbva.com.co"
 
-# No queremos seguir estos (PDFs, login, enlaces externos disfrazados, etc.)
 EXCLUIR = ("/content/dam/", ".pdf", "#", "javascript:", "mailto:", "tel:",
-           "personas.bbvanet", "cuenta.bbva", "bbvanet", "e-bbva")
+           "personas.bbvanet", "cuenta.bbva", "bbvanet", "e-bbva",
+           ".pag-") 
 
-MAX_PAGINAS = 1000   # tope de seguridad para no crawlear infinito
+MAX_PAGINAS = 600
 
 RAW_DIR = "data/raw"
 CLEAN_DIR = "data/clean"
@@ -60,13 +55,11 @@ def es_pagina_de_error(html: str) -> bool:
 
 
 def url_valida(url: str) -> bool:
-    """Decide si una URL debe crawlearse: mismo dominio, no excluida, es .html o carpeta."""
     parsed = urlparse(url)
     if parsed.netloc != DOMINIO:
         return False
     if any(x in url for x in EXCLUIR):
         return False
-    # Nos quedamos con páginas de contenido (.html) o rutas sin extensión
     if url.endswith(".html") or parsed.path.endswith("/") or "." not in parsed.path.split("/")[-1]:
         return True
     return False
@@ -79,12 +72,11 @@ def url_to_filename(url: str) -> str:
 
 
 def extraer_enlaces(html: str, url_base: str) -> list[str]:
-    """Saca todos los enlaces internos de una página."""
     soup = BeautifulSoup(html, "lxml")
     enlaces = set()
     for a in soup.find_all("a", href=True):
         url_abs = urljoin(url_base, a["href"])
-        url_abs = url_abs.split("#")[0].split("?")[0]  # quita anclas y query params
+        url_abs = url_abs.split("#")[0].split("?")[0]
         if url_valida(url_abs):
             enlaces.add(url_abs)
     return list(enlaces)
@@ -125,15 +117,36 @@ def save_clean_text(text: str, filename: str):
         f.write(text)
 
 
+def guardar_mapa_urls(visitadas: set):
+    """Guarda un JSON: filename -> URL real. Complementa 'visitadas' con
+    los archivos ya en disco cuyas URLs se pueden reconstruir."""
+    mapa = {url_to_filename(url): url for url in visitadas}
+
+    # Complementar con archivos huérfanos ya descargados
+    if os.path.exists(RAW_DIR):
+        for archivo in os.listdir(RAW_DIR):
+            if not archivo.endswith(".html"):
+                continue
+            filename = archivo[:-5]
+            if filename in mapa:
+                continue
+            # Reconstruir URL a partir del nombre-archivo (aproximado pero funcional)
+            ruta = filename.replace("_", "/")
+            url_reconstruida = f"https://www.bbva.com.co/{ruta}.html"
+            mapa[filename] = url_reconstruida
+
+    ruta_out = os.path.join(RAW_DIR, "_url_map.json")
+    with open(ruta_out, "w", encoding="utf-8") as f:
+        json.dump(mapa, f, ensure_ascii=False, indent=2)
+    print(f"  Mapa de URLs guardado en {ruta_out} ({len(mapa)} entradas).")
+
+
 def crawl():
-    """Recorre el sitio en anchura (BFS). Si una página ya fue descargada
-    en una corrida anterior, la reutiliza desde disco en vez de re-scrapearla."""
     por_visitar = deque(SEED_URLS)
     visitadas = set()
     exitosas = 0
     reutilizadas = 0
 
-    # Mapa de "nombre de archivo ya en disco" -> por si ya lo scrapeamos antes
     ya_en_disco = set()
     if os.path.exists(RAW_DIR):
         ya_en_disco = {f[:-5] for f in os.listdir(RAW_DIR) if f.endswith(".html")}
@@ -157,7 +170,6 @@ def crawl():
             filename = url_to_filename(url)
 
             if filename in ya_en_disco:
-                # Ya la tenemos: la leemos del disco, sin tocar el navegador
                 with open(os.path.join(RAW_DIR, f"{filename}.html"), "r", encoding="utf-8") as f:
                     html = f.read()
                 reutilizadas += 1
@@ -181,7 +193,6 @@ def crawl():
                 print(f"[{exitosas} nuevas] OK {filename} ({len(clean)} chars)")
                 time.sleep(0.5)
 
-            # En ambos casos (nueva o reutilizada), seguimos extrayendo enlaces para avanzar el crawl
             nuevos = extraer_enlaces(html, url)
             agregados = 0
             for n in nuevos:
@@ -191,6 +202,9 @@ def crawl():
             print(f"    +{agregados} enlaces nuevos encontrados, cola: {len(por_visitar)}")
 
         browser.close()
+
+    # Guardamos el mapa filename -> URL real, para la ingesta
+    guardar_mapa_urls(visitadas)
 
     print(f"\nCrawl terminado. {exitosas} páginas nuevas, {reutilizadas} reutilizadas de disco, "
           f"{len(visitadas)} visitadas en total.")

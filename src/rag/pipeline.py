@@ -16,32 +16,49 @@ class RAGPipeline:
         self.repo = ConversationRepository()
 
     def responder(self, pregunta: str, sesion_id: str = "default") -> dict:
-        # 1. Recuperar historial previo de esta sesión
-        historial = self.repo.obtener_historial(sesion_id)
+        import time
+        inicio = time.time()
 
-        # 2. Recuperar fragmentos relevantes
+        historial = self.repo.obtener_historial(sesion_id)
         fragmentos = self.retriever.buscar(pregunta)
 
-        # 3. Construir prompt con contexto (Builder)
         system_prompt = (
             PromptBuilder()
             .con_fragmentos(fragmentos)
             .construir_system_prompt()
         )
 
-        # 4. Mensajes: historial + pregunta actual
         mensajes = historial + [{"role": "user", "content": pregunta}]
-
-        # 5. Generar respuesta
         respuesta = self.llm.generar(system_prompt, mensajes)
 
-        # 6. Persistir ambos mensajes
+        latencia = round(time.time() - inicio, 2)
+
+        # Heurística sencilla: si el asistente dice "solo puedo ayudar" es fuera de dominio
+        fuera_de_dominio = any(
+            f in respuesta.lower()
+            for f in ["solo puedo ayudar", "no trata sobre bbva",
+                      "temas de bbva colombia", "fuera de mi ámbito"]
+        )
+        mejor_score = max((f.get("score", 0.0) for f in fragmentos), default=0.0)
+
         self.repo.guardar_mensaje(sesion_id, "user", pregunta)
         self.repo.guardar_mensaje(sesion_id, "assistant", respuesta)
+        self.repo.guardar_interaccion(
+            sesion_id, pregunta, respuesta,
+            latencia, len(fragmentos), mejor_score, fuera_de_dominio,
+        )
+
+        fuentes_urls = {}
+        for f in fragmentos:
+            nombre = f["fuente"]
+            if nombre not in fuentes_urls:
+                fuentes_urls[nombre] = f.get("url", "")
 
         return {
             "respuesta": respuesta,
-            "fuentes": list({f["fuente"] for f in fragmentos}),
+            "fuentes": fuentes_urls,
+            "latencia_seg": latencia,
+            "mejor_score": round(mejor_score, 3),
         }
 
 
@@ -53,6 +70,10 @@ if __name__ == "__main__":
     r1 = rag.responder("¿Qué beneficios tiene la cuenta de nómina?", sesion)
     print("P1: ¿Qué beneficios tiene la cuenta de nómina?")
     print("R1:", r1["respuesta"][:300], "...\n")
+    print("Fuentes:")
+    for f, url in r1["fuentes"].items():
+        print(f"  - {f}: {url}")
+    print()
 
     # Segunda pregunta que depende del contexto de la primera
     r2 = rag.responder("¿Y cuáles son los requisitos para abrirla?", sesion)

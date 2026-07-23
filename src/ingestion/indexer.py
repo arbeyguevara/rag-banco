@@ -1,6 +1,8 @@
 """
 Genera embeddings de los fragmentos y los indexa en ChromaDB (persistente en disco).
 Modelo de embeddings multilingüe porque el corpus está en español.
+Los metadatos incluyen la URL real de cada fragmento, para poder mostrarla
+como fuente clicable en la interfaz.
 """
 
 import chromadb
@@ -43,7 +45,11 @@ def build_index():
         lote = docs[i:i + BATCH_SIZE]
         textos = [d["texto"] for d in lote]
         ids = [d["id"] for d in lote]
-        metadatos = [{"fuente": d["fuente"]} for d in lote]
+        # Ahora guardamos también la URL real en los metadatos
+        metadatos = [
+            {"fuente": d["fuente"], "url": d.get("url", "")}
+            for d in lote
+        ]
 
         embeddings = model.encode(textos, show_progress_bar=False).tolist()
 
@@ -77,7 +83,10 @@ def probar_busqueda(pregunta: str, n_resultados: int = 3):
         resultados["metadatas"][0],
         resultados["distances"][0],
     ):
+        url = meta.get("url", "")
         print(f"[distancia: {dist:.3f}] (fuente: {meta['fuente']})")
+        if url:
+            print(f"  URL: {url}")
         print(f"  {doc[:250]}...\n")
 
 

@@ -27,14 +27,21 @@ def chunk_text(text: str, chunk_size: int = 700, overlap: int = 100) -> list[str
 
 
 def load_and_chunk_all() -> list[dict]:
-    """Lee todos los .txt de data/clean y los parte en chunks.
-    Devuelve una lista de dicts con el texto del chunk y su origen.
-    """
+    import json
     documentos = []
-    archivos = glob.glob(os.path.join(CLEAN_DIR, "*.txt"))
 
+    # Cargamos el mapa filename -> URL real que dejó el scraper
+    mapa_path = os.path.join("data/raw", "_url_map.json")
+    url_map = {}
+    if os.path.exists(mapa_path):
+        with open(mapa_path, "r", encoding="utf-8") as f:
+            url_map = json.load(f)
+
+    archivos = glob.glob(os.path.join(CLEAN_DIR, "*.txt"))
     for ruta in archivos:
         nombre = os.path.basename(ruta).replace(".txt", "")
+        url_original = url_map.get(nombre, "")  # vacío si no la tenemos
+
         with open(ruta, "r", encoding="utf-8") as f:
             texto = f.read()
 
@@ -46,8 +53,8 @@ def load_and_chunk_all() -> list[dict]:
                 "id": f"{nombre}_chunk_{i}",
                 "texto": frag,
                 "fuente": nombre,
+                "url": url_original,
             })
-
     return documentos
 
 

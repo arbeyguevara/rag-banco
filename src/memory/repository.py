@@ -31,6 +31,41 @@ class ConversationRepository:
                     timestamp TEXT NOT NULL
                 )
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS interacciones (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    sesion_id TEXT NOT NULL,
+                    pregunta TEXT NOT NULL,
+                    respuesta TEXT NOT NULL,
+                    latencia_seg REAL,
+                    n_fragmentos INTEGER,
+                    mejor_score REAL,
+                    fuera_de_dominio INTEGER,
+                    timestamp TEXT NOT NULL
+                )
+            """)
+
+    def guardar_interaccion(self, sesion_id, pregunta, respuesta,
+                            latencia, n_fragmentos, mejor_score, fuera_de_dominio):
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO interacciones (sesion_id, pregunta, respuesta, "
+                "latencia_seg, n_fragmentos, mejor_score, fuera_de_dominio, timestamp) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (sesion_id, pregunta, respuesta, latencia, n_fragmentos,
+                 mejor_score, int(fuera_de_dominio), datetime.now().isoformat()),
+            )
+
+    def guardar_interaccion(self, sesion_id, pregunta, respuesta,
+                            latencia, n_fragmentos, mejor_score, fuera_de_dominio):
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO interacciones (sesion_id, pregunta, respuesta, "
+                "latencia_seg, n_fragmentos, mejor_score, fuera_de_dominio, timestamp) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (sesion_id, pregunta, respuesta, latencia, n_fragmentos,
+                 mejor_score, int(fuera_de_dominio), datetime.now().isoformat()),
+            )
 
     def guardar_mensaje(self, sesion_id: str, rol: str, contenido: str):
         with self._conn() as conn:

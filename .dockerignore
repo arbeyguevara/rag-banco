@@ -1,0 +1,26 @@
+# Entornos virtuales
+venv/
+.venv/
+
+# Datos (regenerables, se montan como volumen)
+data/
+chroma_db/
+
+# Secretos
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.vscode/
+.streamlit/
+
+# Otros
+*.log

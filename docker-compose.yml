@@ -1,0 +1,13 @@
+services:
+  asistente-bbva:
+    build: .
+    container_name: asistente-bbva-rag
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    volumes:
+      # Persistir datos e indice entre reinicios del contenedor
+      - ./data:/app/data
+      - ./chroma_db:/app/chroma_db
+    restart: unless-stopped

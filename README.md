@@ -2,8 +2,6 @@
 
 Sistema RAG (Retrieval-Augmented Generation) conversacional para atención al cliente basado en el sitio público de **BBVA Colombia**. El asistente responde preguntas sobre productos y servicios financieros del banco usando exclusivamente información scrapeada del sitio oficial.
 
-Prueba técnica para el rol de **Machine Learning Engineer**.
-
 ---
 
 ## Características
